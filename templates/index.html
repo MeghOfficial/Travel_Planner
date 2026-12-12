@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TripMate AI — Travel Assistant</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="app-shell">
+        <div id="sidebarBackdrop" class="sidebar-backdrop hidden" onclick="toggleSidebar(false)"></div>
+
+        <!-- Left Sidebar (Clean: Brand + New Trip + Thread History) -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-top">
+                <div class="brand">
+                    <div class="brand-icon" aria-hidden="true">✈</div>
+                    <div>
+                        <div class="brand-name">TripMate AI</div>
+                        <div class="brand-sub">AI Travel Planner</div>
+                    </div>
+                </div>
+
+                <button class="new-chat-btn" onclick="startNewTrip()">
+                    <span>+</span> New Trip
+                </button>
+            </div>
+
+            <div class="sidebar-section threads-section">
+                <div class="section-label">
+                    <span>Recent Trips</span>
+                    <span id="threadCount" class="count-badge">0</span>
+                </div>
+                <div id="threadList" class="thread-list">
+                    <div class="empty-hint">No saved trips yet</div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Chat Workspace -->
+        <main class="chat-main">
+            <header class="topbar">
+                <button class="menu-btn" onclick="toggleSidebar()" aria-label="Toggle sidebar">
+                    ☰
+                </button>
+            </header>
+
+            <section id="chatContainer" class="chat-container">
+                <div id="welcomeView" class="welcome-view">
+                    <h2>Where are we heading next?</h2>
+
+                    <div class="starter-grid">
+                        <button class="starter-card" onclick="useStarter('Plan a 5-day Japan trip from Ahmedabad under 1.5 lakhs. I eat vegetarian food and prefer budget hotels.')">
+                            <strong>Japan on a Budget</strong>
+                            <span>5 days from Ahmedabad · Veg · Under ₹1.5L</span>
+                        </button>
+                        <button class="starter-card" onclick="useStarter('Plan a 4-day Dubai trip with flights, hotels, and top sightseeing spots.')">
+                            <strong>Dubai City Break</strong>
+                            <span>4 days · Flights, stays &amp; highlights</span>
+                        </button>
+                        <button class="starter-card" onclick="useStarter('Plan a 5-day Bali trip with beach hotels, local vegetarian food, and relaxed pacing.')">
+                            <strong>Relaxed Bali Escape</strong>
+                            <span>5 days · Beaches, cafes &amp; slow travel</span>
+                        </button>
+                        <button class="starter-card" onclick="useStarter('Plan a 3-day weekend trip to Goa with budget stays near beaches.')">
+                            <strong>Goa Weekend Plan</strong>
+                            <span>3 days · Quick getaway &amp; stays</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="messagesList" class="messages-list hidden"></div>
+            </section>
+
+            <div id="errorBanner" class="error-banner hidden"></div>
+
+            <footer class="composer-wrap">
+                <div class="composer-box">
+                    <textarea
+                        id="userInput"
+                        rows="1"
+                        placeholder="Type your travel query here..."
+                    ></textarea>
+                    <button id="sendBtn" class="send-btn" onclick="sendMessage()" aria-label="Send message">
+                        <span id="sendIcon">↑</span>
+                        <span id="sendSpinner" class="spinner hidden"></span>
+                    </button>
+                </div>
+                <div class="composer-hint">
+                    Press <strong>Enter</strong> to send · <strong>Shift + Enter</strong> for new line
+                </div>
+            </footer>
+        </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="/static/script.js"></script>
+</body>
+</html>
