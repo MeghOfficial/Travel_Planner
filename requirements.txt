@@ -1,0 +1,16 @@
+langgraph>=1.3.0
+langgraph-checkpoint-postgres>=3.3.0
+langchain
+langchain-groq
+langchain-tavily
+psycopg[binary]
+psycopg_pool
+python-dotenv
+tavily-python
+requests
+certifi
+airportsdata
+pycountry
+fastapi
+uvicorn
+jinja2
