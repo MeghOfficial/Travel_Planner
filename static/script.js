@@ -1,4 +1,5 @@
 let currentThreadId = localStorage.getItem("tripmate_thread_id") || null;
+let currentThreadTitle = "New Trip";
 let threadsCache = [];
 let isSending = false;
 
@@ -15,6 +16,10 @@ const chatTitleEl = document.getElementById("chatTitle");
 const chatMetaEl = document.getElementById("chatMeta");
 const errorBannerEl = document.getElementById("errorBanner");
 
+function setText(el, value) {
+    if (el) el.textContent = value;
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
     await loadThreads();
 
@@ -30,35 +35,39 @@ document.addEventListener("DOMContentLoaded", async () => {
 function toggleSidebar(forceState) {
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("sidebarBackdrop");
+    if (!sidebar) return;
+
     const shouldOpen = typeof forceState === "boolean"
         ? forceState
         : !sidebar.classList.contains("open");
 
     sidebar.classList.toggle("open", shouldOpen);
-    backdrop.classList.toggle("hidden", !shouldOpen);
+    backdrop?.classList.toggle("hidden", !shouldOpen);
 }
 
 /* ==================== Error & Loading Helpers ==================== */
 
 function showError(msg) {
-    errorBannerEl.textContent = msg;
-    errorBannerEl.classList.remove("hidden");
+    setText(errorBannerEl, msg);
+    errorBannerEl?.classList.remove("hidden");
 }
 
 function hideError() {
-    errorBannerEl.textContent = "";
-    errorBannerEl.classList.add("hidden");
+    setText(errorBannerEl, "");
+    errorBannerEl?.classList.add("hidden");
 }
 
 function setLoading(loading) {
     isSending = loading;
-    sendBtnEl.disabled = loading;
-    sendIconEl.classList.toggle("hidden", loading);
-    sendSpinnerEl.classList.toggle("hidden", !loading);
+    if (sendBtnEl) sendBtnEl.disabled = loading;
+    sendIconEl?.classList.toggle("hidden", loading);
+    sendSpinnerEl?.classList.toggle("hidden", !loading);
 }
 
 function scrollToBottom() {
-    chatContainerEl.scrollTop = chatContainerEl.scrollHeight;
+    if (chatContainerEl) {
+        chatContainerEl.scrollTop = chatContainerEl.scrollHeight;
+    }
 }
 
 /* ==================== Sidebar Threads ==================== */
@@ -75,8 +84,9 @@ async function loadThreads() {
 }
 
 function renderThreads() {
+    if (!threadListEl) return;
     threadListEl.innerHTML = "";
-    threadCountEl.textContent = String(threadsCache.length);
+    setText(threadCountEl, String(threadsCache.length));
 
     if (threadsCache.length === 0) {
         threadListEl.innerHTML = `<div class="empty-hint">No saved trips yet</div>`;
@@ -114,8 +124,9 @@ async function selectThread(threadId) {
     localStorage.setItem("tripmate_thread_id", threadId);
 
     const threadMeta = threadsCache.find((t) => t.thread_id === threadId);
-    chatTitleEl.textContent = threadMeta?.title || "Trip Chat";
-    chatMetaEl.textContent = "Saved conversation · Full history loaded";
+    currentThreadTitle = threadMeta?.title || "Trip Chat";
+    setText(chatTitleEl, currentThreadTitle);
+    setText(chatMetaEl, "Saved conversation · Full history loaded");
     renderThreads();
     toggleSidebar(false);
 
@@ -124,13 +135,13 @@ async function selectThread(threadId) {
         const data = await res.json();
         const messages = data.success ? data.messages : [];
 
-        messagesListEl.innerHTML = "";
+        if (messagesListEl) messagesListEl.innerHTML = "";
         if (messages.length === 0) {
-            welcomeViewEl.classList.remove("hidden");
-            messagesListEl.classList.add("hidden");
+            welcomeViewEl?.classList.remove("hidden");
+            messagesListEl?.classList.add("hidden");
         } else {
-            welcomeViewEl.classList.add("hidden");
-            messagesListEl.classList.remove("hidden");
+            welcomeViewEl?.classList.add("hidden");
+            messagesListEl?.classList.remove("hidden");
             for (const msg of messages) {
                 appendMessage(msg.role, msg.content);
             }
@@ -144,17 +155,20 @@ async function selectThread(threadId) {
 function startNewTrip(focusInput = true) {
     hideError();
     currentThreadId = null;
+    currentThreadTitle = "New Trip";
     localStorage.removeItem("tripmate_thread_id");
-    chatTitleEl.textContent = "New Trip";
-    chatMetaEl.textContent = "Flights · Hotels · Personalized Itineraries";
+    setText(chatTitleEl, currentThreadTitle);
+    setText(chatMetaEl, "Flights · Hotels · Personalized Itineraries");
 
-    messagesListEl.innerHTML = "";
-    messagesListEl.classList.add("hidden");
-    welcomeViewEl.classList.remove("hidden");
+    if (messagesListEl) {
+        messagesListEl.innerHTML = "";
+        messagesListEl.classList.add("hidden");
+    }
+    welcomeViewEl?.classList.remove("hidden");
     renderThreads();
     toggleSidebar(false);
 
-    if (focusInput) {
+    if (focusInput && userInputEl) {
         userInputEl.value = "";
         autoResizeTextarea();
         userInputEl.focus();
@@ -184,8 +198,8 @@ async function deleteThread(threadId) {
 /* ==================== Chat Message Rendering ==================== */
 
 function appendMessage(role, content) {
-    welcomeViewEl.classList.add("hidden");
-    messagesListEl.classList.remove("hidden");
+    welcomeViewEl?.classList.add("hidden");
+    messagesListEl?.classList.remove("hidden");
 
     const row = document.createElement("div");
     row.className = `msg-row ${role}`;
@@ -230,14 +244,14 @@ function appendMessage(role, content) {
         row.appendChild(wrap);
     }
 
-    messagesListEl.appendChild(row);
+    messagesListEl?.appendChild(row);
     scrollToBottom();
     return row;
 }
 
 function appendThinkingIndicator() {
-    welcomeViewEl.classList.add("hidden");
-    messagesListEl.classList.remove("hidden");
+    welcomeViewEl?.classList.add("hidden");
+    messagesListEl?.classList.remove("hidden");
 
     const row = document.createElement("div");
     row.className = "msg-row assistant";
@@ -252,7 +266,7 @@ function appendThinkingIndicator() {
             </div>
         </div>
     `;
-    messagesListEl.appendChild(row);
+    messagesListEl?.appendChild(row);
     scrollToBottom();
     return row;
 }
@@ -260,13 +274,14 @@ function appendThinkingIndicator() {
 /* ==================== Send Message ==================== */
 
 function useStarter(promptText) {
+    if (!userInputEl) return;
     userInputEl.value = promptText;
     autoResizeTextarea();
     sendMessage();
 }
 
 async function sendMessage() {
-    if (isSending) return;
+    if (isSending || !userInputEl) return;
     hideError();
 
     const message = userInputEl.value.trim();
@@ -294,22 +309,23 @@ async function sendMessage() {
             throw new Error(data.error || "Failed to generate travel plan.");
         }
 
-        thinkingRow.remove();
+        thinkingRow?.remove();
 
         currentThreadId = data.thread_id;
+        currentThreadTitle = data.title || "Trip Plan";
         localStorage.setItem("tripmate_thread_id", currentThreadId);
 
-        chatTitleEl.textContent = data.title || "Trip Plan";
-        chatMetaEl.textContent = "Saved conversation · Full history loaded";
+        setText(chatTitleEl, currentThreadTitle);
+        setText(chatMetaEl, "Saved conversation · Full history loaded");
 
         appendMessage("assistant", data.answer);
         await loadThreads();
     } catch (err) {
-        thinkingRow.remove();
+        thinkingRow?.remove();
         showError(err.message);
     } finally {
         setLoading(false);
-        userInputEl.focus();
+        userInputEl?.focus();
     }
 }
 
@@ -333,19 +349,28 @@ function downloadMessagePDF(htmlContent, btn) {
     const printContainer = document.createElement("div");
     printContainer.style.cssText =
         "background:#ffffff;color:#111827;font-family:Inter,Arial,sans-serif;padding:24px;line-height:1.65;font-size:13px;";
-    printContainer.innerHTML = `
-        <h1 style="margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid #2563eb;color:#0f172a;font-size:20px;">
-            TripMate AI — ${chatTitleEl.textContent}
-        </h1>
-        <div class="pdf-body">${htmlContent}</div>
-        <style>
-            .pdf-body h1, .pdf-body h2, .pdf-body h3 { color: #0f172a; margin: 14px 0 6px; }
-            .pdf-body p, .pdf-body li { color: #1f2937; }
-            .pdf-body table { width: 100%; border-collapse: collapse; margin: 10px 0; }
-            .pdf-body th, .pdf-body td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
-            .pdf-body th { background: #eff6ff; color: #0f172a; }
-        </style>
+
+    const heading = document.createElement("h1");
+    heading.style.cssText =
+        "margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid #2563eb;color:#0f172a;font-size:20px;";
+    heading.textContent = `TripMate AI — ${currentThreadTitle}`;
+
+    const body = document.createElement("div");
+    body.className = "pdf-body";
+    body.innerHTML = htmlContent;
+
+    const style = document.createElement("style");
+    style.textContent = `
+        .pdf-body h1, .pdf-body h2, .pdf-body h3 { color: #0f172a; margin: 14px 0 6px; }
+        .pdf-body p, .pdf-body li { color: #1f2937; }
+        .pdf-body table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+        .pdf-body th, .pdf-body td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+        .pdf-body th { background: #eff6ff; color: #0f172a; }
     `;
+
+    printContainer.appendChild(heading);
+    printContainer.appendChild(body);
+    printContainer.appendChild(style);
 
     const options = {
         margin: 0.45,
@@ -374,15 +399,18 @@ function downloadMessagePDF(htmlContent, btn) {
 /* ==================== Textarea Auto-Resize & Shortcuts ==================== */
 
 function autoResizeTextarea() {
+    if (!userInputEl) return;
     userInputEl.style.height = "auto";
     userInputEl.style.height = Math.min(userInputEl.scrollHeight, 160) + "px";
 }
 
-userInputEl.addEventListener("input", autoResizeTextarea);
+if (userInputEl) {
+    userInputEl.addEventListener("input", autoResizeTextarea);
 
-userInputEl.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-        event.preventDefault();
-        sendMessage();
-    }
-});
+    userInputEl.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            sendMessage();
+        }
+    });
+}
