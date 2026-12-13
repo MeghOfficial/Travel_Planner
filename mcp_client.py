@@ -1,3 +1,12 @@
+"""
+mcp_manager.py
+--------------
+Sets up and manages the MultiServerMCPClient connecting to five servers:
+local travel-utils, aviationstack, plus remote kiwi, trivago, and tavily.
+Provides cached tool loading, per-server grouping, and sync-safe tool calls
+backed by a persistent background asyncio loop.
+"""
+
 import asyncio
 import os
 import shutil
@@ -5,6 +14,7 @@ import sys
 import threading
 from pathlib import Path
 from typing import Any
+from retry_utils import retry_call
 
 import certifi
 from dotenv import load_dotenv
@@ -16,6 +26,7 @@ load_dotenv(ROOT_DIR / ".env")
 os.environ["SSL_CERT_FILE"] = certifi.where()
 os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 
+# API keys loaded from environment (empty string if not configured)
 TAVILY_API_KEY = (os.getenv("TAVILY_API_KEY") or "").strip()
 AVIATION_KEY = (
     os.getenv("AVIATION_STACK_API_KEY")
@@ -34,17 +45,24 @@ def run_async(coro: Any) -> Any:
     return asyncio.run_coroutine_threadsafe(coro, _ASYNC_LOOP).result()
 
 
+# =========================
+# Server Connection Discovery
+# =========================
+
 def _resolve_aviationstack_cmd() -> tuple[str, list[str]] | None:
     """Find the installed aviationstack-mcp executable in the active venv or PATH."""
+    # 1) Prefer the binary sitting next to the active Python interpreter
     exe_name = "aviationstack-mcp.exe" if os.name == "nt" else "aviationstack-mcp"
     venv_exe = Path(sys.executable).parent / exe_name
     if venv_exe.is_file():
         return str(venv_exe), []
 
+    # 2) Fall back to PATH lookup
     path_exe = shutil.which("aviationstack-mcp")
     if path_exe:
         return path_exe, []
 
+    # 3) Last resort: run through uvx (isolated environment runner)
     uvx_exe = shutil.which("uvx")
     if uvx_exe:
         return uvx_exe, ["aviationstack-mcp"]
@@ -53,6 +71,7 @@ def _resolve_aviationstack_cmd() -> tuple[str, list[str]] | None:
 
 
 def _build_server_connections() -> dict[str, dict[str, Any]]:
+    """Assemble the full connection dict passed to MultiServerMCPClient."""
     connections: dict[str, dict[str, Any]] = {
         # 1. Custom Local MCP (Weather, Currency, Route Distance)
         "travel_utils": {
@@ -66,6 +85,7 @@ def _build_server_connections() -> dict[str, dict[str, Any]]:
         "kiwi": {
             "transport": "http",
             "url": "https://mcp.kiwi.com",
+            "terminate_on_close": False,
         },
         # 4. Remote MCP #2: trivago live hotel metasearch
         "trivago": {
@@ -74,7 +94,7 @@ def _build_server_connections() -> dict[str, dict[str, Any]]:
         },
     }
 
-    # 2. Standard Local MCP: aviationstack-mcp
+    # 2. Standard Local MCP: aviationstack-mcp (only if installed + key present)
     aviation_cmd = _resolve_aviationstack_cmd()
     if aviation_cmd and AVIATION_KEY:
         cmd, args = aviation_cmd
@@ -92,7 +112,7 @@ def _build_server_connections() -> dict[str, dict[str, Any]]:
             file=sys.stderr,
         )
 
-    # 5. Remote MCP #3: Tavily web search
+    # 5. Remote MCP #3: Tavily web search (only if key present)
     if TAVILY_API_KEY:
         connections["tavily"] = {
             "transport": "http",
@@ -115,7 +135,12 @@ _TOOLS_BY_SERVER: dict[str, list] | None = None
 _TOOLS_LOCK = threading.Lock()
 
 
+# =========================
+# Tool Loading & Grouping
+# =========================
+
 async def _load_tools_by_server() -> dict[str, list]:
+    """Fetch tools from each server, skipping any that fail or time out."""
     loaded: dict[str, list] = {}
     for server_name in mcp_client.connections.keys():
         try:
@@ -127,6 +152,7 @@ async def _load_tools_by_server() -> dict[str, list]:
             names = [t.name for t in server_tools]
             print(f"[MCP] Loaded {len(server_tools)} tools from '{server_name}': {names}")
         except BaseException as exc:
+            # A single failing server must not break the whole app
             loaded[server_name] = []
             print(f"[MCP] Skipped '{server_name}' ({type(exc).__name__}: {exc})", file=sys.stderr)
     return loaded
@@ -152,9 +178,37 @@ def get_server_tools(*server_names: str, allow_names: set[str] | None = None) ->
     return selected
 
 
-def call_mcp_tool(tool_obj: Any, args: dict[str, Any]) -> str:
-    """Invoke an async MCP LangChain tool safely from sync code and normalize text output."""
-    result = run_async(tool_obj.ainvoke(args))
+# =========================
+# Sync-Safe Tool Invocation
+# =========================
+
+def call_mcp_tool(
+    tool_obj: Any,
+    args: dict[str, Any],
+    timeout: float = 25.0,
+    retries: int = 1,
+) -> str:
+    """
+    Run an async MCP tool safely from normal sync Python code:
+    - Enforces a hard timeout so a slow remote server never freezes the app.
+    - Retries automatically if the remote server times out or drops the connection.
+    """
+    tool_name = getattr(tool_obj, "name", "mcp_tool")
+
+    async def _invoke():
+        return await asyncio.wait_for(tool_obj.ainvoke(args), timeout=timeout)
+
+    def _run_once():
+        return run_async(_invoke())
+
+    result = retry_call(
+        _run_once,
+        retries=retries,
+        base_delay=1.0,
+        label=f"MCP:{tool_name}",
+    )
+
+    # Normalize mixed MCP response shapes into a single string
     if isinstance(result, str):
         return result
     if isinstance(result, list):
@@ -167,6 +221,10 @@ def call_mcp_tool(tool_obj: Any, args: dict[str, Any]) -> str:
         return "\n".join(parts)
     return str(result)
 
+
+# =========================
+# Manual Smoke Test Entrypoint
+# =========================
 
 if __name__ == "__main__":
     grouped = get_mcp_tools_by_server(force_reload=True)
