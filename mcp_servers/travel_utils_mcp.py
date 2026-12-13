@@ -1,3 +1,11 @@
+"""
+travel_utils_mcp.py
+-------------------
+Local MCP server exposing three travel helpers as tools: weather forecast
+(Open-Meteo), currency conversion (Frankfurter), and driving distance
+(Nominatim + OSRM). Runs over stdio and is consumed by the main agent graph.
+"""
+
 import os
 from urllib.parse import quote
 
@@ -5,13 +13,16 @@ import certifi
 import requests
 from mcp.server.fastmcp import FastMCP
 
+# Ensure TLS certs are found in all environments before any HTTPS calls
 os.environ["SSL_CERT_FILE"] = certifi.where()
 os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 
 mcp = FastMCP("TravelUtilsMCP")
 
+# Shared User-Agent so upstream APIs can identify this client
 HEADERS = {"User-Agent": "TripMateAI/2.0 (travel-planner-mcp)"}
 
+# WMO weather interpretation codes -> human-readable descriptions
 WMO_CODES = {
     0: "Clear sky",
     1: "Mainly clear",
@@ -37,6 +48,10 @@ WMO_CODES = {
 }
 
 
+# ===========================================================================
+# Internal helpers
+# ===========================================================================
+
 def _geocode_place(place: str) -> dict | None:
     """Resolve a place name to latitude/longitude via OpenStreetMap Nominatim."""
     resp = requests.get(
@@ -57,6 +72,10 @@ def _geocode_place(place: str) -> dict | None:
     }
 
 
+# ===========================================================================
+# MCP Tools
+# ===========================================================================
+
 @mcp.tool()
 def get_weather_forecast(city: str, days: int = 5) -> str:
     """
@@ -64,7 +83,10 @@ def get_weather_forecast(city: str, days: int = 5) -> str:
     Returns daily min/max temperatures (C), rain probability, and conditions.
     """
     try:
+        # Clamp days to Open-Meteo's supported range
         days = max(1, min(int(days), 16))
+
+        # Step 1: geocode the city name into coordinates
         geo_resp = requests.get(
             "https://geocoding-api.open-meteo.com/v1/search",
             params={"name": city, "count": 1, "language": "en", "format": "json"},
@@ -79,6 +101,7 @@ def get_weather_forecast(city: str, days: int = 5) -> str:
         lat, lon = loc["latitude"], loc["longitude"]
         label = f"{loc.get('name', city)}, {loc.get('country', '')}".strip(", ")
 
+        # Step 2: fetch the daily forecast for that location
         w_resp = requests.get(
             "https://api.open-meteo.com/v1/forecast",
             params={
@@ -99,6 +122,7 @@ def get_weather_forecast(city: str, days: int = 5) -> str:
         rain = daily.get("precipitation_probability_max", [])
         codes = daily.get("weather_code", [])
 
+        # Step 3: format the result as one readable line per day
         lines = [f"Weather Forecast for {label} ({len(dates)} days):"]
         for i in range(len(dates)):
             cond = WMO_CODES.get(codes[i], f"Code {codes[i]}")
@@ -123,6 +147,8 @@ def convert_currency(
         try:
             src = from_currency.strip().upper()
             dst = to_currency.strip().upper()
+
+            # Same currency => no API call needed
             if src == dst:
                 return f"{amount:,.2f} {src} = {amount:,.2f} {dst} (1:1)"
 
@@ -137,6 +163,7 @@ def convert_currency(
             if converted is None:
                 return f"Conversion rate not available for {src} -> {dst}."
 
+            # Include both total and unit rate for easier reasoning downstream
             rate_date = data.get("date", "latest")
             unit_rate = converted / amount if amount else 0
             return (
@@ -154,6 +181,7 @@ def get_route_distance(origin: str, destination: str) -> str:
     using OpenStreetMap (Nominatim + OSRM). Useful for grouping nearby attractions.
     """
     try:
+        # Step 1: geocode both endpoints
         p1 = _geocode_place(origin)
         if not p1:
             return f"Could not locate origin: '{origin}'."
@@ -162,6 +190,7 @@ def get_route_distance(origin: str, destination: str) -> str:
         if not p2:
             return f"Could not locate destination: '{destination}'."
 
+        # Step 2: ask OSRM for the driving route between the two points
         coords = f"{p1['lon']},{p1['lat']};{p2['lon']},{p2['lat']}"
         route_resp = requests.get(
             f"https://router.project-osrm.org/route/v1/driving/{quote(coords, safe=',;')}",
@@ -174,6 +203,7 @@ def get_route_distance(origin: str, destination: str) -> str:
         if not routes:
             return f"No drivable route found between '{origin}' and '{destination}'."
 
+        # Step 3: convert meters/seconds into km + "Xh Ym" string
         dist_km = routes[0]["distance"] / 1000.0
         dur_min = routes[0]["duration"] / 60.0
         hours, mins = divmod(int(round(dur_min)), 60)
@@ -187,6 +217,10 @@ def get_route_distance(origin: str, destination: str) -> str:
     except Exception as e:
         return f"Route lookup failed ({origin} -> {destination}): {e}"
 
+
+# ===========================================================================
+# Entrypoint
+# ===========================================================================
 
 if __name__ == "__main__":
     mcp.run(transport="stdio")
