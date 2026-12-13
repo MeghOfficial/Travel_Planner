@@ -1,18 +1,37 @@
+# requirements.txt
+# ---------------------------------------------------------------
+# Python dependencies for the agent service.
+# Pins all versions for reproducible builds across environments.
+# Organized by purpose: web server, config, HTTP, DB, agent stack, data.
+# ---------------------------------------------------------------
+
+# --- Web server & templating -----------------------------------
 fastapi==0.168.0
 uvicorn[standard]==0.56.0
 jinja2==3.1.6
+
+# --- Configuration & validation --------------------------------
 python-dotenv==1.2.4
 certifi==2026.11.20
 pydantic==2.14.4
+
+# --- HTTP client -----------------------------------------------
 requests==2.34.2
+
+# --- PostgreSQL driver & connection pooling --------------------
 psycopg[binary,pool]==3.3.10
+
+# --- Agent orchestration stack ---------------------------------
 langgraph==1.3.2
 langgraph-checkpoint-postgres==3.3.0
 langchain-core==1.9.4
-langchain-groq==1.2.1
 langchain-google-genai==4.6.0
 langchain-mcp-adapters==0.3.2
 mcp==1.30.0
+
+# --- External tool integrations --------------------------------
 tavily-python==0.8.5
+
+# --- Static reference data -------------------------------------
 airportsdata==20261207
 pycountry==26.2.16
